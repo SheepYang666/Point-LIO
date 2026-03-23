@@ -5,10 +5,10 @@
 #include <Eigen/Eigen>
 #include <pcl/point_types.h>
 #include <pcl/point_cloud.h>
-#include <sensor_msgs/Imu.h>
-#include <nav_msgs/Odometry.h>
-#include <tf/transform_broadcaster.h>
-#include <eigen_conversions/eigen_msg.h>
+#include <sensor_msgs/msg/imu.hpp>
+#include <nav_msgs/msg/odometry.hpp>
+#include <tf2_ros/transform_broadcaster.h>
+#include <tf2_eigen/tf2_eigen.hpp>
 #include <../include/IKFoM/IKFoM_toolkit/esekfom/esekfom.hpp>
 #include <queue>
 
@@ -18,7 +18,7 @@ using namespace Eigen;
 
 typedef MTK::vect<3, double> vect3;
 typedef MTK::SO3<double> SO3;
-typedef MTK::S2<double, 98090, 10000, 1> S2; 
+typedef MTK::S2<double, 98090, 10000, 1> S2;
 typedef MTK::vect<1, double> vect1;
 typedef MTK::vect<2, double> vect2;
 
@@ -110,6 +110,21 @@ const M3F Eye3f(M3F::Identity());
 const V3D Zero3d(0, 0, 0);
 const V3F Zero3f(0, 0, 0);
 
+// ROS2 logging macros (use global logger)
+#define POINT_LIO_LOGGER rclcpp::get_logger("point_lio")
+#define ROS_INFO(...)    RCLCPP_INFO(POINT_LIO_LOGGER, __VA_ARGS__)
+#define ROS_WARN(...)    RCLCPP_WARN(POINT_LIO_LOGGER, __VA_ARGS__)
+#define ROS_ERROR(...)   RCLCPP_ERROR(POINT_LIO_LOGGER, __VA_ARGS__)
+
+// ROS2 time helpers
+inline rclcpp::Time ros2_time_from_sec(double sec) {
+    return rclcpp::Time(static_cast<int64_t>(sec * 1e9));
+}
+
+inline double ros2_time_to_sec(const builtin_interfaces::msg::Time & stamp) {
+    return rclcpp::Time(stamp).seconds();
+}
+
 struct MeasureGroup     // Lidar data and imu dates for the curent process
 {
     MeasureGroup()
@@ -121,7 +136,7 @@ struct MeasureGroup     // Lidar data and imu dates for the curent process
     double lidar_beg_time;
     double lidar_last_time;
     PointCloudXYZI::Ptr lidar;
-    deque<sensor_msgs::Imu::ConstPtr> imu;
+    deque<sensor_msgs::msg::Imu::ConstSharedPtr> imu;
 };
 
 template <typename T>
@@ -153,11 +168,6 @@ std::vector<int> time_compressing(const PointCloudXYZI::Ptr &point_cloud)
       j = 0;
     }
   }
-//   if (j == 0)
-//   {
-//     time_seq.emplace_back(1);
-//   }
-//   else
   {
     time_seq.emplace_back(j+1);
   }
@@ -186,7 +196,7 @@ bool esti_normvector(Matrix<T, 3, 1> &normvec, const PointVector &point, const T
         A(j,2) = point[j].z;
     }
     normvec = A.colPivHouseholderQr().solve(b);
-    
+
     for (int j = 0; j < point_num; j++)
     {
         if (fabs(normvec(0) * point[j].x + normvec(1) * point[j].y + normvec(2) * point[j].z + 1.0f) > threshold)
@@ -232,8 +242,5 @@ bool esti_plane(Matrix<T, 4, 1> &pca_result, const PointVector &point, const T &
     }
     return true;
 }
-// const bool time_list(PointType &x, PointType &y); // {return (x.curvature < y.curvature);};
-// template<typename T>
-// const bool time_list(PointType &x, PointType &y) {return (x.curvature < y.curvature);};
 
 #endif
